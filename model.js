@@ -288,14 +288,101 @@ const bursts=Array.from({length:24},(_,i)=>{
 })
 const aim=new T.Vector3(),flash=new T.Color(mint)
 let approach=0,hitTime=null
+// A single impact drives the typography, confetti and optional stadium audio.
+const soundSwitch=document.createElement('button')
+soundSwitch.className='sound-switch'
+const banner=document.createElement('div')
+banner.className='goal-banner'
+banner.textContent='GOAL!'
+banner.setAttribute('aria-hidden','true')
+const party=document.createElement('div')
+party.className='confetti'
+party.setAttribute('aria-hidden','true')
+document.body.append(soundSwitch,party,banner)
+let context,clip,playing,enabled=false,armed=true
+function toggleSound(value){
+ enabled=value
+ soundSwitch.textContent=value?'Sound on':'Sound off'
+ soundSwitch.setAttribute('aria-pressed',String(value))
+ if(!value)playing?.stop()
+}
+toggleSound(false)
+function cheer(){
+ if(!enabled||!clip||context.state!=='running')return
+ playing?.stop()
+ playing=context.createBufferSource()
+ playing.buffer=clip
+ const gain=context.createGain()
+ gain.gain.value=.48
+ playing.connect(gain).connect(context.destination)
+ playing.start()
+}
+soundSwitch.onclick=async()=>{
+ if(enabled){toggleSound(false);return}
+ toggleSound(true)
+ try{
+  context??=new AudioContext()
+  await context.resume()
+  if(!clip){
+   const response=await fetch('cheer.wav')
+   if(!response.ok)throw Error('Crowd clip unavailable')
+   clip=await context.decodeAudioData(await response.arrayBuffer())
+  }
+  if(hitTime!==null&&t-hitTime<2.6)cheer()
+ }catch{
+  toggleSound(false)
+  soundSwitch.textContent='Retry sound'
+ }
+}
+const colors=['#75fff0','#ffc957','#ac85ff','#ff76ac','#fff']
+function clearParty(){
+ party.replaceChildren()
+ banner.getAnimations().forEach(a=>a.cancel())
+}
+function celebrate(){
+ clearParty()
+ const stop=stops.at(-1)
+ const cx=width/2+stop.x,cy=stop.y-scrollY
+ const size=goal.scale.x*unit
+ banner.style.left=cx+'px'
+ banner.style.top=Math.max(98,cy-size*1.92)+'px'
+ banner.animate([
+  {transform:'translate(-50%,-50%) scale(.25) rotate(-14deg)',opacity:0},
+  {transform:'translate(-50%,-50%) scale(1.16) rotate(-5deg)',opacity:1,offset:.11},
+  {transform:'translate(-50%,-50%) scale(1) rotate(-4deg)',opacity:1,offset:.21},
+  {transform:'translate(-50%,-50%) scale(1.04) rotate(-4deg)',opacity:1,offset:.76},
+  {transform:'translate(-50%,-95%) scale(.94) rotate(-3deg)',opacity:0}
+ ],{duration:2200,easing:'ease-out'})
+ for(let i=0;i<(compact?64:110);i++){
+  const bit=document.createElement('b')
+  const side=i%2?1:-1
+  const speed=(Math.random()-.54)*Math.min(width*.55,570)
+  const rise=100+Math.random()*Math.min(240,cy*.87)
+  bit.style.cssText='left:'+(cx+side*1.73*size)+'px;top:'+cy+'px;background:'+colors[i%5]
+  party.append(bit)
+  const frames=Array.from({length:17},(_,k)=>{
+   const u=k/16
+   const x=speed*u+side*14*sin(u*9)
+   const y=-4*rise*u*(1-u)+u*u*height*.63
+   return {transform:'translate('+x+'px,'+y+'px) rotate('+u*side*790+'deg) rotateY('+u*1360+'deg)',opacity:Math.min(1,4*(1-u))}
+  })
+  bit.animate(frames,{duration:1550+Math.random()*1100}).onfinish=()=>bit.remove()
+ }
+ cheer()
+}
+
 function finishShot(dt){
  const remaining=Math.max(0,document.documentElement.scrollHeight-height-scrollY-1)
+ if(remaining>height*.18&&!armed){armed=true;clearParty();playing?.stop()}
  if(remaining>height*.48){approach=0;hitTime=null;return}
  const target=remaining===0?1:.76*clamp(1-remaining/(height*.42))
  // Rate-limit fast flicks so even an End key jump shows the final strike.
  approach=paused?target:Math.max(approach-dt/300,Math.min(target,approach+dt/540))
  if(remaining>3||approach<1)hitTime=null
- else if(hitTime===null)hitTime=t
+ else if(hitTime===null){
+  hitTime=t
+  if(armed&&!paused){armed=false;celebrate()}
+ }
  const age=hitTime===null?0:t-hitTime
  const impact=age<1.8?Math.exp(-3.6*age)*sin(15*age):0
  const phase=smooth(approach/.76)
@@ -485,7 +572,7 @@ canvas.onpointermove=e=>{
  if(!paused){mx=e.offsetX/canvas.clientWidth*2-1;my=e.offsetY/canvas.clientHeight*2-1}
  if(drag!==null)render()
 }
-button.onclick=()=>{paused=!paused;sync();render()}
+button.onclick=()=>{paused=!paused;if(paused){clearParty();playing?.stop()}sync();render()}
 new ResizeObserver(resize).observe(canvas)
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;sync()}).observe(canvas)
 window.addEventListener('scroll',()=>{if(paused)render()},{passive:true})

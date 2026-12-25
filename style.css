@@ -124,3 +124,11 @@ canvas.fallback{background:url(stadium.png) center bottom 52px / auto min(43vh,8
 }
 @media(prefers-reduced-motion:reduce){.journey *{transition:none}}
 .journey main{overflow-x:clip}.journey main article,.journey main section{overflow-wrap:anywhere}
+.journey .sound-switch{width:auto;right:calc(3% + 47px);padding:0 13px;border-radius:24px;font:600 12px "Segoe UI",sans-serif}
+.sound-switch[aria-pressed=true]{color:var(--ice);border-color:var(--ice)}
+.goal-banner,.confetti{position:fixed;pointer-events:none;z-index:5}
+.goal-banner{opacity:0;font:italic 1000 clamp(42px,6vw,100px)/1 Arial,sans-serif;letter-spacing:-.065em;color:#fff;text-shadow:2px 3px #5334b8,4px 6px #291873,0 0 25px #4dffedaa}
+.confetti{inset:0;overflow:hidden}
+.confetti b{position:absolute;width:7px;height:13px;border-radius:1px}
+@media(max-width:760px){.journey .sound-switch{bottom:12px}.social{gap:16px}}
+@media(min-width:761px) and (max-width:850px){.goal-banner{font-size:42px}}
