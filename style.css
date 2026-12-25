@@ -88,3 +88,39 @@ h2{font-size:18px}
 .stage{padding-top:25px}
 }
 canvas.fallback{background:url(stadium.png) center bottom 52px / auto min(43vh,85vw) no-repeat;cursor:auto;mask-image:linear-gradient(transparent 48%,black 62%,black 89%,transparent)}
+
+/* Scroll-driven gallery */
+.journey{background:radial-gradient(ellipse 52% 57% at 50% 65%,#261957,#081941 49%,transparent 95%) fixed,#010e22}
+.journey canvas{position:fixed;inset:0;z-index:0}
+.journey .hero,.journey main{background:transparent;pointer-events:none}
+.journey main{position:relative}
+.journey :is(header,.social,a,button,section>div:not(#projects>div),article){pointer-events:auto}
+.journey button{position:fixed;bottom:20px;right:3%;background:#08142dce;z-index:5}
+.journey .bottom{z-index:4}
+.journey section,.journey article{display:flex;flex-direction:column;justify-content:center;min-height:100svh;border:0;margin:0;padding:90px 0;gap:0;align-items:stretch}
+.journey section:not(#projects),.journey article{width:49%;transform:perspective(1100px) translateX(calc(var(--enter,0)*-26%)) rotateY(calc(var(--enter,0)*24deg));opacity:calc(1 - var(--enter,0)*.85)}
+.journey :is(#experience,#skills,article:nth-child(even)){margin-left:auto;transform:perspective(1100px) translateX(calc(var(--enter,0)*26%)) rotateY(calc(var(--enter,0)*-24deg))}
+.journey #projects{padding:0;position:relative}
+.journey #projects>div{max-width:none}
+.journey #projects>small{display:none}
+.journey article:before{content:attr(data-label);color:var(--ice);font:13px monospace;letter-spacing:2px;text-transform:uppercase;margin-bottom:28px}
+.journey article{display:block;align-content:center}
+.journey section small{margin:0 0 28px}
+.journey main h3{font-size:clamp(32px,3.5vw,62px);font-weight:650;line-height:1.08;letter-spacing:-.045em;margin-bottom:20px}
+.journey main p{color:#c4cde7}
+.journey main a{display:inline-block;padding:9px 0}
+.journey header{position:fixed;inset:0 0 auto;padding:0 7%;z-index:6;background:#010e22dd;backdrop-filter:blur(14px)}
+.journey header:before{display:none}
+.journey .stage{margin-top:72px}
+.journey .social{height:39px}
+.journey{overflow-x:clip}
+@media(max-width:850px){
+ .journey .stage{margin-top:62px}
+ .journey section:not(#projects),.journey article{width:100%;padding:255px 0 50px;justify-content:start;align-content:start;min-height:88svh;scroll-margin-top:60px}
+ .journey section small,.journey article:before{display:block;margin-bottom:16px}
+ .journey #projects{scroll-margin-top:60px}
+ .journey main p{font-size:16px}
+ .journey button{bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){.journey *{transition:none}}
+.journey main{overflow-x:clip}.journey main article,.journey main section{overflow-wrap:anywhere}

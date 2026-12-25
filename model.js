@@ -179,19 +179,119 @@ function render(){
  rocks.forEach((r,i)=>{r.rotation.set(i+t*.09,i+t*.13,.42*sin(i+t*.37))})
  sides.forEach((g,i)=>g.position.y=.95+.09*sin(t+i*3))
  world.position.y=.065*sin(t*1.2)
- renderer.render(scene,camera)
+ travel();renderer.render(scene,camera)
 }
+const chapters=[...document.querySelectorAll('section:not(#projects),article')]
+const models=chapters.map(()=>group(scene))
+const [planet,computer,network,chart,shop,shield,cube,letter]=models
+const box=(g,c,x,y,z,w,h,d)=>mesh(g,new T.BoxGeometry(w,h,d),c,x,y,z)
+function halo(g,r,color,tilt){
+ const ring=mesh(g,new T.TorusGeometry(r,.024,8,96),color,0,0,0,true)
+ ring.rotation.x=tilt
+ return ring
+}
+mesh(planet,new T.IcosahedronGeometry(1.42,2),0x6753df,0,0,0)
+for(const r of [1.77,1.9,2.21])halo(planet,r,r===1.9?lilac:mint,1.53)
+planet.rotation.z=.4
+oval(planet,mint,1.95,.87,0,.23,.23,.23)
+oval(planet,lilac,-1.62,-1.35,0,.32,.32,.32)
+box(computer,lilac,0,-1,.45,3.65,.15,2.25)
+box(computer,night,0,.12,-.6,3.65,2.35,.2)
+box(computer,0x302779,0,.12,-.48,3.4,2.12,.06)
+for(let i=0;i<7;i++){
+ const w=.6+rand()*1.3
+ box(computer,[mint,lilac,white][i%3],-1.41+w/2+(i%3)*.21,.9-i*.25,-.43,w,.085,.04)
+}
+for(let i=0;i<11;i++)for(let j=0;j<4;j++)box(computer,night,i*.29-1.45,-.89,j*.28-.28,.25,.075,.23)
+box(computer,0x5445aa,0,-.91,1.16,1.07,.06,.56)
+computer.rotation.x=.18
+const net=new T.IcosahedronGeometry(1.76,0)
+network.add(new T.LineSegments(new T.EdgesGeometry(net),new T.LineBasicMaterial({color:0x80bcff})))
+mesh(network,new T.IcosahedronGeometry(.85,1),0x734cdd,0,0,0)
+const unique=new Set()
+for(let i=0;i<net.attributes.position.count;i++){
+ const p=new T.Vector3().fromBufferAttribute(net.attributes.position,i)
+ if(unique.has(p.toArray().join()))continue
+ unique.add(p.toArray().join())
+ oval(network,mint,p.x,p.y,p.z,.19,.19,.19)
+}
+for(let i=0;i<6;i++){
+ const h=[.7,1.4,1.1,2.2,1.9,3][i]
+ box(chart,i===5?mint:lilac,i*.6-1.5,h/2-1.5,0,.45,h,.7)
+}
+const curve=new T.CatmullRomCurve3([[-1.8,-.45],[-.7,.6],[.1,.33],[1.7,1.97]].map(([x,y])=>new T.Vector3(x,y,.6)))
+mesh(chart,new T.TubeGeometry(curve,48,.045,8),mint,0,0,0,true)
+box(shop,0x7054d7,0,-.36,0,2.75,2.75,1.22)
+for(const s of [-1,1])mesh(shop,new T.TorusGeometry(.67,.077,8,48),mint,0,1,s*.31)
+oval(shop,white,0,-.62,.62,.51,.38,.1)
+for(let i=0;i<4;i++)oval(shop,white,(i-1.5)*.36,.02-Math.abs(i-1.5)*.18,.63,.14,.19,.08)
+const outline=new T.Shape()
+outline.moveTo(0,1.75);outline.lineTo(1.47,1.2);outline.quadraticCurveTo(1.6,-1,0,-1.85)
+outline.quadraticCurveTo(-1.6,-1,-1.47,1.2);outline.closePath()
+mesh(shield,new T.ExtrudeGeometry(outline,{depth:.34,bevelSize:.09,bevelThickness:.1}),0x6543cf,0,0,0)
+mesh(shield,new T.TorusGeometry(.43,.096,8,36),mint,0,.33,.55)
+box(shield,white,0,-.2,.58,1.24,.86,.25)
+oval(shield,night,0,-.18,.72,.1,.18,.04)
+for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+ box(cube,[lilac,mint,0x5441cf][(i+j+2*k+6)%3],i,j,k,.85,.85,.85)
+}
+cube.rotation.z=.35
+box(letter,lilac,0,0,0,3.45,2.16,.22)
+for(const s of [-1,1]){
+ box(letter,mint,s*.82,.4,.16,2.1,.105,.09).rotation.z=s*.65
+}
+letter.rotation.z=.18
+// Measure each scroll stop once per layout change. Screen coordinates are
+// projected into a shared orthographic scene so native scrolling stays intact.
+document.body.prepend(canvas)
+document.body.classList.add('journey')
+const hero=document.querySelector('.hero'),intro=document.querySelector('.intro')
+rocks.forEach(r=>r.userData.y=r.position.y)
+const dustField=scene.children.find(o=>o.isPoints)
+let stops=[],width,height,unit,origin,compact
 function resize(){
- const w=canvas.clientWidth,h=canvas.clientHeight
- const start=document.querySelector('.actions').getBoundingClientRect().bottom-canvas.getBoundingClientRect().top+12
- const unit=Math.min((h-start-55)/6.75,w/6)
- renderer.setSize(w,h,false)
- camera.left=-w/2/unit;camera.right=-camera.left
- camera.top=start/unit+4.05;camera.bottom=camera.top-h/unit
- camera.updateProjectionMatrix();render()
+ width=canvas.clientWidth;height=canvas.clientHeight
+ compact=width<=850
+ origin=document.querySelector('.actions').getBoundingClientRect().bottom+scrollY+12
+ unit=Math.min((hero.offsetHeight-origin-55)/6.75,width/6)
+ renderer.setSize(width,height,false)
+ camera.left=-width/2/unit;camera.right=-camera.left
+ camera.top=height/2/unit;camera.bottom=-camera.top
+ camera.updateProjectionMatrix()
+ stops=chapters.map(el=>{
+  el.style.removeProperty('--enter')
+  const rect=el.getBoundingClientRect()
+  return rect.top+scrollY+(compact?138:rect.height/2)
+ })
+ render()
+}
+const clamp=x=>Math.min(1,Math.max(0,x))
+function travel(){
+ const y=scrollY,exit=paused?0:clamp(y/height)
+ const up=1/Math.cos(Math.atan2(6,25))
+ world.position.y+=(height/2-origin-4.05*unit+y)/unit*up
+ world.visible=y<hero.offsetHeight
+ world.rotation.y+=exit*1.65
+ world.scale.setScalar(1-exit*.47)
+ intro.style.opacity=1-clamp(exit*2.8)
+ dustField.position.y=1.5+sin(y*.001)*1.6
+ rocks.forEach(r=>{r.visible=y<height*.65;r.position.y=r.userData.y+world.position.y})
+ models.forEach((model,i)=>{
+  const offset=stops[i]-y-height/2
+  const dir=i%2?-1:1
+  const slide=paused?0:clamp((offset/height-(compact?-.03:.21))*3.3)
+  model.visible=Math.abs(offset)<height*.5+350
+  if(!model.visible)return
+  const size=compact?Math.min(width*.41,190):Math.min(width*.29,height*.47,490)
+  model.position.set((compact?0:dir*.235)*width/unit,-offset/unit*up+.07*sin(t+i),0)
+  model.scale.setScalar(size/4.5/unit*(1-.65*slide))
+  model.rotation.y=spin+dir*.37+sin(t*.68+i)*.23+mx*.25+(paused?0:offset/height*1.7)
+  if(i===2||i===6)model.rotation.y+=t*.25
+  chapters[i].style.setProperty('--enter',slide)
+ })
 }
 function tick(now){
- if(now-last>30){t+=Math.min(now-last,60)/1000;last=now;render()}
+ if(now-last>14){t+=Math.min(now-last,60)/1000;last=now;render()}
  frame=requestAnimationFrame(tick)
 }
 function sync(){
@@ -207,10 +307,15 @@ canvas.onpointermove=e=>{
  if(!paused){mx=e.offsetX/canvas.clientWidth*2-1;my=e.offsetY/canvas.clientHeight*2-1}
  if(drag!==null)render()
 }
-button.onclick=()=>{paused=!paused;sync()}
+button.onclick=()=>{paused=!paused;sync();render()}
 new ResizeObserver(resize).observe(canvas)
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;sync()}).observe(canvas)
+window.addEventListener('scroll',()=>{if(paused)render()},{passive:true})
+new ResizeObserver(resize).observe(document.body)
 resize();sync()
 }
+
+
+
 
 
