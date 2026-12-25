@@ -75,6 +75,7 @@ function limb(parent,start,end,r1,r2,color){
  part.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize())
  return part
 }
+const hipPivot=group(player,.19,1.58,0),kneePivot=group(hipPivot,.44,-.23,.53)
 const torso=group(player,0,1.55,0)
 torso.rotation.z=.08
 tube(torso,kit,0,.49,0,.5,.37,.91,20).scale.z=.61
@@ -104,14 +105,16 @@ for(const s of [-1,1]){
  const lift=s===1
  const hip=[s*.19,1.58,0],knee=lift?[.63,1.35,.53]:[-.24,.88,.02],ankle=lift?[.81,.78,.14]:[-.29,.16,0]
  const hem=hip.map((v,i)=>v+.63*(knee[i]-v))
- limb(player,hip,knee,.177,.128,skin)
- limb(player,hip,hem,.204,.19,shorts)
- oval(player,skin,...knee,.13,.13,.13)
+ const upper=lift?group(hipPivot,-.19,-1.58,0):player
+ const lower=lift?group(kneePivot,-.63,-1.35,-.53):player
+ limb(upper,hip,knee,.177,.128,skin)
+ limb(upper,hip,hem,.204,.19,shorts)
+ oval(lower,skin,...knee,.13,.13,.13)
  const sock=f=>knee.map((v,i)=>v+f*(ankle[i]-v))
- limb(player,knee,ankle,.118,.08,skin)
- limb(player,sock(.19),ankle,.132,.09,white)
- limb(player,sock(.21),sock(.28),.134,.13,trim)
- const boot=group(player,...ankle)
+ limb(lower,knee,ankle,.118,.08,skin)
+ limb(lower,sock(.19),ankle,.132,.09,white)
+ limb(lower,sock(.21),sock(.28),.134,.13,trim)
+ const boot=group(lower,...ankle)
  boot.rotation.y=s*.23
  oval(boot,0x03c6cd,0,-.025,.085,.137,.117,.26)
  oval(boot,night,0,-.109,.09,.139,.045,.262)
@@ -139,7 +142,16 @@ for(let i=0;i<65;i++){
  const lock=mesh(head,new T.DodecahedronGeometry(.105+rand()*.05),i%4===0?0xe59d4e:i%3===0?0x804020:0x321920,r*cos(a),.27+.35*y+.045*sin(3*a),r*sin(a)-.025)
  lock.rotation.set(a,y,a*.4)
 }
-const ball=group(player,.84,.32,.25)
+const kickoff=group(player,.84,.32,.25)
+const ball=group(scene)
+const startPoint=new T.Vector3(),flightPoint=new T.Vector3()
+const trail=Array.from({length:14},(_,i)=>{
+ const dot=oval(scene,mint,0,0,0,1,1,1,true)
+ dot.material.transparent=true
+ dot.material.opacity=.55*(1-i/14)
+ dot.material.depthWrite=false
+ return dot
+})
 mesh(ball,new T.IcosahedronGeometry(.32,2),white,0,0,0)
 const vertices=new T.IcosahedronGeometry(1).attributes.position
 const seen=new Set()
@@ -251,7 +263,7 @@ const dustField=scene.children.find(o=>o.isPoints)
 let stops=[],width,height,unit,origin,compact
 function resize(){
  width=canvas.clientWidth;height=canvas.clientHeight
- compact=width<=850
+ compact=matchMedia('(max-width:850px)').matches
  origin=document.querySelector('.actions').getBoundingClientRect().bottom+scrollY+12
  unit=Math.min((hero.offsetHeight-origin-55)/6.75,width/6)
  renderer.setSize(width,height,false)
@@ -261,29 +273,108 @@ function resize(){
  stops=chapters.map(el=>{
   el.style.removeProperty('--enter')
   const rect=el.getBoundingClientRect()
-  return rect.top+scrollY+(compact?138:rect.height/2)
+  // Derive the free column from the text column, including non-alternating sections.
+  const dir=rect.left+rect.width/2<width/2?1:-1
+  const gap=dir>0?width-rect.right:rect.left
+  return {dir,x:compact?0:dir*(width-gap)/2,y:rect.top+scrollY+(compact?138:rect.height/2)}
  })
  render()
 }
 const clamp=x=>Math.min(1,Math.max(0,x))
+function smooth(v){
+ const u=clamp(v)
+ return u*u*(3-2*u)
+}
+// Project the flight onto a plane in front of the models. Between panels
+// the ball passes through the gutter so it never has to cross a paragraph.
+function flight(y,out){
+ const h=height
+ const launch=clamp((y/h-.111)/.76)
+ const arc=4*launch*(1-launch)
+ let x=compact?width*.46:0
+ let py=h*(.51+.09*sin(y/h*PI*2))
+ for(const stop of stops){
+  const dy=stop.y-y
+  if(compact){
+   const near=smooth((dy-95)/105)*smooth((h-dy)/175)
+   x-=near*width*.17
+   py+=(dy-py-30)*near
+  }else{
+   const u=(dy/h-.5)*2
+   const near=smooth(1-Math.abs(u))
+   x+=near*(stop.x+stop.dir*width*.139*cos(u*PI))
+   py-=near*h*(.165+.13*sin(u*PI))
+  }
+ }
+ const depth=3+arc*3
+ out.set((x+width*(compact?0:.21)*arc)/unit,(h/2-py)/unit,depth)
+ out.applyQuaternion(camera.quaternion)
+ out.lerpVectors(startPoint,out,1-(1-launch)**2)
+ out.addScaledVector(camera.up,arc*h*.29/unit)
+ return out
+}
+function animateKick(y){
+ const p=paused?0:y/height
+ const wind=smooth(p/.075),strike=smooth((p-.075)/.095)
+ const recover=smooth((p-.17)/.32)
+ const swing=strike-recover
+ hipPivot.rotation.z=-.08*(wind-strike)+.38*swing
+ kneePivot.rotation.x=1.04*(wind-strike)-.93*swing
+ kneePivot.rotation.z=-.39*(wind-strike)+.52*swing
+ torso.rotation.z+=.14*(wind-strike)-.24*swing
+ kickoff.getWorldPosition(startPoint)
+ if(p<=.111){
+  ball.position.copy(startPoint)
+  ball.quaternion.copy(world.quaternion)
+  ball.scale.copy(world.scale)
+ }else{
+  flight(y,ball.position)
+  const distance=p-.111
+  const radius=compact?Math.min(width*.027,16):Math.min(width*.028,33)
+  const target=radius*(1+.14*sin(distance*6))/.32/unit
+  const scale=T.MathUtils.lerp(world.scale.x,target,smooth(distance/.45))
+  ball.scale.setScalar(scale+(compact?.25:.6)*sin(PI*clamp(distance/.76)))
+  ball.rotation.set(-distance*8,world.rotation.y+distance*4,-distance*6)
+ }
+ ball.visible=!paused||world.visible
+ trail.forEach((dot,i)=>{
+  const delay=(i+1)*.009
+  dot.visible=p>.111+delay
+  if(!dot.visible)return
+  flight(y-delay*height,dot.position)
+  dot.scale.setScalar(ball.scale.x*.055*(1-i/14))
+ })
+}
+// Ease wheel steps during the kick. Keep the document scroll native.
+let kickScroll=scrollY,previousFrame=performance.now()
 function travel(){
- const y=scrollY,exit=paused?0:clamp(y/height)
+ const now=performance.now()
+ const dt=Math.min(50,now-previousFrame)
+ previousFrame=now
+ const gap=scrollY-kickScroll
+ if(paused||Math.abs(gap)<.3||Math.abs(gap)>height*.7||scrollY>height*.75){
+  kickScroll=scrollY
+ }else{
+  kickScroll+=gap*(1-Math.exp(-dt/85))
+ }
+ const y=kickScroll,exit=paused?0:clamp(y/height)
  const up=1/Math.cos(Math.atan2(6,25))
  world.position.y+=(height/2-origin-4.05*unit+y)/unit*up
  world.visible=y<hero.offsetHeight
  world.rotation.y+=exit*1.65
  world.scale.setScalar(1-exit*.47)
+ animateKick(y)
  intro.style.opacity=1-clamp(exit*2.8)
  dustField.position.y=1.5+sin(y*.001)*1.6
  rocks.forEach(r=>{r.visible=y<height*.65;r.position.y=r.userData.y+world.position.y})
  models.forEach((model,i)=>{
-  const offset=stops[i]-y-height/2
-  const dir=i%2?-1:1
+  const {dir,x,y:stopY}=stops[i]
+  const offset=stopY-scrollY-height/2
   const slide=paused?0:clamp((offset/height-(compact?-.03:.21))*3.3)
   model.visible=Math.abs(offset)<height*.5+350
   if(!model.visible)return
   const size=compact?Math.min(width*.41,190):Math.min(width*.29,height*.47,490)
-  model.position.set((compact?0:dir*.235)*width/unit,-offset/unit*up+.07*sin(t+i),0)
+  model.position.set(x/unit,-offset/unit*up+.07*sin(t+i),0)
   model.scale.setScalar(size/4.5/unit*(1-.65*slide))
   model.rotation.y=spin+dir*.37+sin(t*.68+i)*.23+mx*.25+(paused?0:offset/height*1.7)
   if(i===2||i===6)model.rotation.y+=t*.25
@@ -314,8 +405,3 @@ window.addEventListener('scroll',()=>{if(paused)render()},{passive:true})
 new ResizeObserver(resize).observe(document.body)
 resize();sync()
 }
-
-
-
-
-
