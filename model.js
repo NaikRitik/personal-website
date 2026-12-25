@@ -195,7 +195,7 @@ function render(){
 }
 const chapters=[...document.querySelectorAll('section:not(#projects),article')]
 const models=chapters.map(()=>group(scene))
-const [planet,computer,network,chart,shop,shield,cube,letter]=models
+const [planet,computer,network,chart,shop,shield,cube,goal]=models
 const box=(g,c,x,y,z,w,h,d)=>mesh(g,new T.BoxGeometry(w,h,d),c,x,y,z)
 function halo(g,r,color,tilt){
  const ring=mesh(g,new T.TorusGeometry(r,.024,8,96),color,0,0,0,true)
@@ -248,11 +248,92 @@ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
  box(cube,[lilac,mint,0x5441cf][(i+j+2*k+6)%3],i,j,k,.85,.85,.85)
 }
 cube.rotation.z=.35
-box(letter,lilac,0,0,0,3.45,2.16,.22)
-for(const s of [-1,1]){
- box(letter,mint,s*.82,.4,.16,2.1,.105,.09).rotation.z=s*.65
+// Open-front goal with a continuous square mesh along the back, roof and sides.
+const post=(a,b,r=.047,c=white)=>limb(goal,a,b,r,r,c).material.emissive.setHex(c).multiplyScalar(.35)
+for(const x of [-2,2]){
+ post([x,-1,.8],[x,1,.8])
+ post([x,-1,.8],[x,-1,-.9],.032,lilac)
+ post([x,-1,-.9],[x,1,-.9],.025,lilac)
+ post([x,1,-.9],[x,1,.8],.025,lilac)
 }
-letter.rotation.z=.18
+post([-2,1,.8],[2,1,.8])
+post([-2,-1,-.9],[2,-1,-.9],.03,lilac)
+box(goal,0x155365,0,-1.07,0,4.5,.09,2.35)
+box(goal,mint,0,-1.015,.8,4.42,.018,.045)
+const cords=[],indices=[]
+function grid(cols,rows,point){
+ const base=cords.length/3
+ for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+  const k=base+j*(cols+1)+i
+  cords.push(...point(i/cols,j/rows))
+  if(i)indices.push(k-1,k)
+  if(j)indices.push(k-cols-1,k)
+ }
+}
+grid(24,12,(u,v)=>[4*u-2,2*v-1,-.9])
+const backCount=cords.length/3
+grid(24,10,(u,v)=>[4*u-2,1,1.7*v-.9])
+for(const x of [-2,2])grid(10,12,(u,v)=>[x,2*v-1,1.7*u-.9])
+const netGeo=new T.BufferGeometry()
+const netPos=new T.Float32BufferAttribute(cords,3)
+netGeo.setAttribute('position',netPos)
+netGeo.setIndex(indices)
+const netMat=new T.LineBasicMaterial({color:0x78bdef,transparent:true,opacity:.57})
+goal.add(new T.LineSegments(netGeo,netMat))
+const hitX=.65,hitY=.26
+const bursts=Array.from({length:24},(_,i)=>{
+ const shard=mesh(goal,new T.OctahedronGeometry(.065),i%2?mint:white,0,0,0,true)
+ shard.visible=false
+ return shard
+})
+const aim=new T.Vector3(),flash=new T.Color(mint)
+let approach=0,hitTime=null
+function finishShot(dt){
+ const remaining=Math.max(0,document.documentElement.scrollHeight-height-scrollY-1)
+ if(remaining>height*.48){approach=0;hitTime=null;return}
+ const target=remaining===0?1:.76*clamp(1-remaining/(height*.42))
+ // Rate-limit fast flicks so even an End key jump shows the final strike.
+ approach=paused?target:Math.max(approach-dt/300,Math.min(target,approach+dt/540))
+ if(remaining>3||approach<1)hitTime=null
+ else if(hitTime===null)hitTime=t
+ const age=hitTime===null?0:t-hitTime
+ const impact=age<1.8?Math.exp(-3.6*age)*sin(15*age):0
+ const phase=smooth(approach/.76)
+ const drop=clamp((age-.15)/.58)
+ const bounce=Math.max(0,sin((age-.73)*12))*Math.exp(-5*Math.max(0,age-.73))
+ const lift=age>.73?.29*bounce:0
+ const depth=1.45-2.03*clamp((approach-.76)/.24)-1.04*impact+.49*smooth(age/.7)
+ aim.set(hitX-.24*drop,hitY-.94*drop*drop+lift,depth)
+ goal.localToWorld(aim)
+ ball.position.lerp(aim,phase)
+ ball.position.y+=sin(PI*phase)*goal.scale.x*.58
+ ball.scale.lerp(goal.scale,phase)
+ ball.rotation.x-=approach*5+Math.min(age,1)*2
+ if(paused&&approach===1){
+  ball.visible=true
+  ball.position.copy(goal.localToWorld(aim.set(.41,-.68,-.09)))
+ }
+ for(const dot of trail)dot.scale.multiplyScalar(1-smooth(phase*3))
+ // Pin the border. Delay the oscillation by distance from the impact.
+ for(let i=0;i<backCount;i++){
+  const x=cords[3*i],y=cords[3*i+1]
+  const r=Math.hypot(x-hitX,y-hitY)
+  const delay=Math.max(0,age-r*.084)
+  const pin=Math.min(1,(2-Math.abs(x))*2,(1-Math.abs(y))*2)
+  const wave=1.24*sin(15*delay)*Math.exp(-3.6*delay-r*.77)
+  netPos.setZ(i,-.9-pin*wave)
+ }
+ netPos.needsUpdate=true
+ netMat.opacity=.57+Math.abs(impact)*.6
+ netMat.color.setHex(0x78bdef).lerp(flash,Math.min(1,Math.abs(impact)*2))
+ bursts.forEach((shard,i)=>{
+  shard.visible=age>0&&age<.68
+  if(!shard.visible)return
+  const a=i*2.4,r=age*(2.4+i%5)
+  shard.position.set(hitX+r*cos(a),hitY+r*sin(a)-age*age,-.58+age*(i%4))
+  shard.scale.setScalar(1-age/.68)
+ })
+}
 // Measure each scroll stop once per layout change. Screen coordinates are
 // projected into a shared orthographic scene so native scrolling stays intact.
 document.body.prepend(canvas)
@@ -378,8 +459,14 @@ function travel(){
   model.scale.setScalar(size/4.5/unit*(1-.65*slide))
   model.rotation.y=spin+dir*.37+sin(t*.68+i)*.23+mx*.25+(paused?0:offset/height*1.7)
   if(i===2||i===6)model.rotation.y+=t*.25
+  if(model===goal){
+   model.rotation.y=-.39+.12*sin(t*.6)+mx*.07
+   model.rotation.x=.085
+   model.scale.multiplyScalar(1.14)
+  }
   chapters[i].style.setProperty('--enter',slide)
  })
+ finishShot(dt)
 }
 function tick(now){
  if(now-last>14){t+=Math.min(now-last,60)/1000;last=now;render()}
